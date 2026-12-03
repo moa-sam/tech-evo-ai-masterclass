@@ -5,6 +5,10 @@
 
    **Stream replies i del 3.** Jag startade om agenten och bad den ge ett längre svar via OpenRouter. Svaret började visas i terminalen medan modellen fortfarande skrev och fortsatte att komma bit för bit. Sessionsloggen sparar hela svaret som ett meddelande när strömmen är klar. Båda testerna i del 2 gick också igenom med simulerade modellsvar efter ändringen.
 
+   **Kompakt terminalvy i del 3.** Vid en läsning av `coding-harness/README.md` visades frågan under `Du`, anropet under `Verktyg`, filens första två förhandsrader under `Resultat` och svaret under `Agent`. Etiketterna skiljer sig åt även utan färg. Hela filinnehållet finns i sessionsloggen.
+
+   **Ctrl+C-test i del 3.** I övningsläget kördes `Testa avbrytning`. När svaret började strömma avbröts det med `Ctrl+C`. Texten som redan visats låg kvar och `Du >` kom tillbaka. En ny fråga om README-filen besvarades i samma session och sparades i samma JSONL-fil.
+
 3. **Vad jag lärde mig.** Jag lärde mig att agenten skickar tillbaka verktygets felmeddelande till modellen, så att modellen kan förklara vad som gick fel och jag kan fortsätta i samma session.
 
 ## Part 1 – Trace one turn
