@@ -9,6 +9,11 @@ interface Message {
   content: string;
 }
 
+interface StreamChunk {
+  error?: { message?: string };
+  choices?: Array<{ delta?: { content?: string }; finish_reason?: string | null }>;
+}
+
 async function sendMessages(conversation: Message[]) {
   if (!process.env["OPENROUTER_API_KEY"]?.trim()) {
     throw new Error("OPENROUTER_API_KEY saknas. Ange API-nyckeln i terminalen innan du startar agenten.");
@@ -23,18 +28,54 @@ async function sendMessages(conversation: Message[]) {
       model: "deepseek/deepseek-v4-flash",
       max_tokens: 4000,
       messages: conversation,
+      stream: true,
     }),
   });
-  const data = await response.json();
-  if (!response.ok || data.error) {
-    const message = data.error?.message ?? response.statusText;
+  if (!response.ok || !response.headers.get("content-type")?.includes("text/event-stream")) {
+    const data = await response.json().catch(() => undefined);
+    const message = data?.error?.message || response.statusText || "Förväntade ett strömmande svar.";
     throw new Error(`OpenRouter (${response.status}): ${message}`);
   }
-  const content = data.choices?.[0]?.message?.content;
-  if (typeof content !== "string") {
-    throw new Error("OpenRouter returnerade inget textsvar. Försök igen eller kontrollera modellvalet.");
+  if (!response.body) {
+    throw new Error("OpenRouter returnerade en tom svarsström.");
   }
-  return content;
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let pending = "";
+  let reply = "";
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) throw new Error("OpenRouter stängde svarsströmmen innan svaret var klart.");
+
+      pending += decoder.decode(value, { stream: true });
+      const events = pending.split(/\r?\n\r?\n/);
+      pending = events.pop()!;
+      for (const event of events) {
+        const data = event.split(/\r?\n/)
+          .filter(line => line.startsWith("data:"))
+          .map(line => line.slice(5).replace(/^ /, ""))
+          .join("\n");
+        if (!data) continue;
+        if (data === "[DONE]") return reply;
+
+        const chunk: StreamChunk = JSON.parse(data);
+        const choice = chunk.choices?.[0];
+        if (chunk.error || choice?.finish_reason === "error") {
+          throw new Error(`OpenRouter: ${chunk.error?.message ?? "strömningen misslyckades."}`);
+        }
+        const text = choice?.delta?.content;
+        if (typeof text === "string") {
+          reply += text;
+          process.stdout.write(text);
+        }
+      }
+    }
+  } finally {
+    await reader.cancel().catch(() => undefined);
+    reader.releaseLock();
+  }
 }
 
 const tools: Record<string, (input: any) => Promise<string>> = {
@@ -131,7 +172,7 @@ async function runLoop(prompt: string): Promise<void> {
   while (true) {
     const reply = await sendMessages(conversation);
     recordMessage({ role: "assistant", content: reply });
-    console.log(reply);
+    if (!reply.endsWith("\n")) process.stdout.write("\n");
 
     const toolCall = extractToolCall(reply);
     if (toolCall === null) break;

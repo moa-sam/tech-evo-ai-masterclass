@@ -32,7 +32,20 @@ globalThis.fetch = async (_url, options) => {
   }
   requestCount += 1;
   console.log(`[Simulerat modellanrop ${requestCount}: ${messages.length} meddelanden skickas]`);
-  return Response.json({ choices: [{ message: { content } }] });
+  const encoder = new TextEncoder();
+  const stream = new ReadableStream({
+    async start(controller) {
+      const midpoint = Math.ceil(content.length / 2);
+      for (const piece of [content.slice(0, midpoint), content.slice(midpoint)]) {
+        const chunk = { choices: [{ delta: { content: piece } }] };
+        controller.enqueue(encoder.encode(`data: ${JSON.stringify(chunk)}\n\n`));
+        await new Promise(resolve => setTimeout(resolve, 150));
+      }
+      controller.enqueue(encoder.encode("data: [DONE]\n\n"));
+      controller.close();
+    },
+  });
+  return new Response(stream, { headers: { "content-type": "text/event-stream" } });
 };
 
 await import("./src/loop.ts");
