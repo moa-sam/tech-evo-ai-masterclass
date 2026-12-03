@@ -78,6 +78,16 @@ function extractToolCall(text: string): (() => Promise<string>) | null {
   return null;
 }
 
+let projectInstructions = "";
+try {
+  projectInstructions = await readFile("AGENTS.md", "utf8");
+} catch (error) {
+  // Det är valfritt att ha AGENTS.md. Andra läsfel ska fortfarande visas.
+  if (!(error instanceof Error && "code" in error && error.code === "ENOENT")) {
+    throw error;
+  }
+}
+
 const systemPrompt = `You are a coding assistant operating inside a coding agent harness. Help users inspect files, run commands, and modify code.
 <tools>
 - read: Read a file's contents. Arguments: { "path": string }.
@@ -93,6 +103,11 @@ Use compact single-line JSON with double quotes. After you receive a tool_result
 <cwd>
 ${process.cwd().replace(/\\/g, "/")}
 </cwd>
+${projectInstructions ? `
+<project_instructions source="AGENTS.md">
+${projectInstructions}
+</project_instructions>
+` : ""}
 `;
 
 const sessionDirectory = new URL("../sessions/", import.meta.url);
