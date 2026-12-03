@@ -1,54 +1,28 @@
-# Tech Evolution AI Masterclass
+# Labb 1 – Bygg en kodagent
 
-This repository holds the material for the labs of the masterclass.
+Min lösning på labbuppgiften i Tech Evolution AI Masterclass. [Labbuppgiften](docs/lab-assignments.md) · [Redovisningen](docs/redovisning-labb-1.md)
 
-## Lab 1: The harness
+## Det jag gjorde
 
-A coding agent such as Claude Code, Codex, or Pi is a model plus a harness. The harness is the program around the model. It sends the conversation to the model, runs the tools that the model asks for, and sends the results back. In this lab you look inside a harness of 98 lines, and then you extend it.
+- **Del 1 – Följ ett varv.** Jag följde originalagentens två modellanrop när den läste README-filen och såg hur den avslutades när läsningen gav `ENOENT`.
+- **Del 2 – Sessionslogg och felhantering.** Agenten sparar ett meddelande per rad i en JSONL-fil. Verktygsfel skickas tillbaka till modellen, så att den kan förklara felet och låta sessionen fortsätta.
+- **Del 3 – Projektinstruktioner och strömmande svar.** Agenten läser `AGENTS.md` vid start och skriver ut modellens svar bit för bit. Sessionsloggen innehåller svaret i sin helhet.
 
-### Goal
+## Kör agenten
 
-Understand the building blocks of coding agents such as Claude Code, Codex, and Pi. With that knowledge you can evaluate agentic tools and adapt your workflows as software engineering changes.
+Använd Node.js 22.19 eller senare. Sätt din OpenRouter-nyckel som miljövariabel i terminalen och starta agenten från repots rot.
 
-After the lab, you can do three things:
+```sh
+export OPENROUTER_API_KEY='<din nyckel>'
+node coding-harness/src/loop.ts
+```
 
-* **Trace what a coding agent does.** Follow a task from the first request through the replies of the model, the tool calls, and the next steps in the agent loop.
-* **Shape the context of the agent.** Explain what the model sees on each request: the system prompt, the instructions, the tool definitions, and the conversation history. Name the parts that you control.
-* **Learn with a coding agent.** Use a coding agent as a guide when you explore topics and codebases. Let it lead you to the sources, then build your own understanding from them.
+Agenten visar sökvägen till den aktuella loggen under `coding-harness/sessions/`. Avsluta med `Ctrl+D` vid `>`.
 
-### Agenda
+För att öva med simulerade modellsvar kan du köra `node coding-harness/offline-demo.mjs`.
 
-| Start | Length | Part | What you do |
-| --- | --- | --- | --- |
-| 0:00 | 30 min | Presentation: Inside a coding agent | See how a harness is built from a system prompt, tools, and a loop. |
-| 0:30 | 30 min | Questions and discussion | Ask about the presentation and about the agents that you use. |
-| 1:00 | 45 min | [Breakout session](docs/breakout-sessions.md) | Explore one topic in a group with a coding agent, then present it. |
-| 1:45 | 15 min | [Lab assignment](docs/lab-assignments.md) | Go through the assignment together. If there is time, start Part 1 together. |
+## Testa
 
-The parts build on each other. The presentation gives you the model of a harness. In the breakout session, your group explores one feature that production harnesses have and the starter lacks. In the assignment, you add such features to the starter.
-
-### Before the lab
-
-Finish this setup before the lab starts:
-
-1. Install Node.js 22.19 or later.
-2. Get an API key. The starter calls OpenRouter, so you need an OpenRouter key. Create an [OpenRouter account](https://openrouter.ai/sign-in) and create a key there, or ask the instructor for a lab key. The instructor sends the lab key by email.
-3. Run the starter with your key. The [coding harness](coding-harness/README.md) page has the commands. Make sure that the starter answers one prompt.
-
-You can also use a key from another provider, for example OpenAI. In that case, change the function `sendMessages` in `coding-harness/src/loop.ts` first: the URL, the name of the environment variable, and the model ID. The provider must accept requests in the format of the OpenAI chat completions API.
-
-### Material
-
-- The [coding harness](coding-harness/README.md) page describes the starter and how to run it.
-- The [breakout session](docs/breakout-sessions.md) page has the topics and the plan for the group work.
-- The [lab assignment](docs/lab-assignments.md) page tells you how to turn the starter into a harness that you can work with.
-
-### Read more
-
-These sources explain the same ideas in other ways:
-
-- [The Emperor Has No Clothes](https://www.mihaileric.com/The-Emperor-Has-No-Clothes/) by Mihail Eric builds a coding agent in about 200 lines.
-- [What Is a Harness](https://earendil.com/posts/what-is-a-harness/) explains the parts of a harness from first principles.
-- [How to Build an Agent](https://ampcode.com/notes/how-to-build-an-agent) by Thorsten Ball builds an agent with native tool calling from the first step.
-
-Three production harnesses are open source, so you can read how they solve each problem: [Pi](https://github.com/earendil-works/pi), [OpenCode](https://github.com/anomalyco/opencode), and [Codex](https://github.com/openai/codex). Pi is the closest to the starter.
+1. Skriv `Read coding-harness/README.md and tell me how to exit the agent.` Öppna sessionsloggen medan agenten är igång. Kontrollera att den innehåller systemprompten, frågan, verktygsanropet, filinnehållet och svaret.
+2. Skriv `Use the read tool to open docs/does-not-exist.md.` Kontrollera att `ENOENT` finns i loggen som verktygsresultat, att agenten förklarar felet och att `>` visas igen.
+3. Be om ett längre svar på engelska. Kontrollera att agenten svarar på svenska enligt `AGENTS.md` och att texten börjar visas innan hela svaret är klart.
