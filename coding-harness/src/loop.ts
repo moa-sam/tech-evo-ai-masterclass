@@ -74,18 +74,23 @@ function createReplyDisplay() {
       for (const line of lines) writeLinePart(line, true);
       if (tail) writeLinePart(tail, false);
     },
-    finish(): void {
-      if (pending || writingAnswer) writeLinePart("", true);
+    finish(complete = true): void {
+      if (writingAnswer || (complete && pending)) writeLinePart("", true);
     },
   };
 }
 
-async function sendMessages(conversation: Message[], onText: (text: string) => void) {
+async function sendMessages(
+  conversation: Message[],
+  onText: (text: string) => void,
+  signal: AbortSignal,
+) {
   if (!process.env["OPENROUTER_API_KEY"]?.trim()) {
     throw new Error("OPENROUTER_API_KEY saknas. Ange API-nyckeln i terminalen innan du startar agenten.");
   }
   const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
     method: "POST",
+    signal,
     headers: {
       "Authorization": `Bearer ${process.env["OPENROUTER_API_KEY"]!}`,
       "Content-Type": "application/json",
@@ -113,6 +118,7 @@ async function sendMessages(conversation: Message[], onText: (text: string) => v
   try {
     while (true) {
       const { done, value } = await reader.read();
+      signal.throwIfAborted();
       if (done) throw new Error("OpenRouter stängde svarsströmmen innan svaret var klart.");
 
       pending += decoder.decode(value, { stream: true });
@@ -231,13 +237,19 @@ function recordMessage(message: Message): void {
 
 recordMessage({ role: "system", content: systemPrompt });
 console.log(`Sessionslogg: ${fileURLToPath(sessionFile)}`);
+console.log("Ctrl+C avbryter ett pågående svar.");
 
-async function runLoop(prompt: string): Promise<void> {
+async function runLoop(prompt: string, signal: AbortSignal): Promise<void> {
   recordMessage({ role: "user", content: prompt });
   while (true) {
+    signal.throwIfAborted();
     const display = createReplyDisplay();
-    const reply = await sendMessages(conversation, display.write);
-    display.finish();
+    const reply = await sendMessages(conversation, display.write, signal).catch(error => {
+      display.finish(false);
+      throw error;
+    });
+    display.finish(!signal.aborted);
+    signal.throwIfAborted();
     recordMessage({ role: "assistant", content: reply });
 
     const toolCall = extractToolCall(reply);
@@ -249,11 +261,25 @@ async function runLoop(prompt: string): Promise<void> {
   }
 }
 
+async function runTurn(prompt: string): Promise<void> {
+  const controller = new AbortController();
+  const interrupt = () => controller.abort();
+  process.on("SIGINT", interrupt);
+  try {
+    await runLoop(prompt, controller.signal);
+  } catch (error) {
+    if (!controller.signal.aborted) throw error;
+    console.log("Svaret avbröts.");
+  } finally {
+    process.off("SIGINT", interrupt);
+  }
+}
+
 process.stdin.setEncoding("utf8");
 process.stdout.write(userPrompt);
 for await (const chunk of process.stdin as AsyncIterable<string>) {
   const prompt = chunk.trim();
-  if (prompt) await runLoop(prompt);
+  if (prompt) await runTurn(prompt);
   process.stdout.write(userPrompt);
 }
 console.error(JSON.stringify(conversation));

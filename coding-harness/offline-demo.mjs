@@ -1,5 +1,7 @@
 // Övningsläge: förbestämda svar, inga API-anrop och ingen riktig nyckel.
 // Startagentens loop och filverktyg körs precis som vanligt.
+import { setTimeout as wait } from "node:timers/promises";
+
 process.env.OPENROUTER_API_KEY = "offline-demo-not-a-real-key";
 
 console.log("ÖVNINGSLÄGE: simulerade modellsvar. Inga nätverksanrop görs.");
@@ -9,8 +11,11 @@ let requestCount = 0;
 globalThis.fetch = async (_url, options) => {
   const { messages } = JSON.parse(options.body);
   const latest = messages.at(-1).content;
+  const slowReply = latest.toLowerCase() === "testa avbrytning";
   let content;
-  if (latest.startsWith("tool_result(")) {
+  if (slowReply) {
+    content = "[Simulerat svar] Det här svaret kommer långsamt, så att du hinner trycka Ctrl+C medan texten fortfarande strömmar.";
+  } else if (latest.startsWith("tool_result(")) {
     const result = JSON.parse(latest.slice("tool_result(".length, -1));
     if (result.startsWith("Error:")) {
       content = result.includes("ENOENT")
@@ -39,7 +44,7 @@ globalThis.fetch = async (_url, options) => {
       for (const piece of [content.slice(0, midpoint), content.slice(midpoint)]) {
         const chunk = { choices: [{ delta: { content: piece } }] };
         controller.enqueue(encoder.encode(`data: ${JSON.stringify(chunk)}\n\n`));
-        await new Promise(resolve => setTimeout(resolve, 150));
+        await wait(slowReply ? 3000 : 150, undefined, { signal: options.signal });
       }
       controller.enqueue(encoder.encode("data: [DONE]\n\n"));
       controller.close();
