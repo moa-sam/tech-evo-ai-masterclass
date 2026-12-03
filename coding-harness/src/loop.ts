@@ -10,6 +10,9 @@ interface Message {
 }
 
 async function sendMessages(conversation: Message[]) {
+  if (!process.env["OPENROUTER_API_KEY"]?.trim()) {
+    throw new Error("OPENROUTER_API_KEY saknas. Ange API-nyckeln i terminalen innan du startar agenten.");
+  }
   const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
     method: "POST",
     headers: {
@@ -22,8 +25,16 @@ async function sendMessages(conversation: Message[]) {
       messages: conversation,
     }),
   });
-  const data = await response.json()
-  return data.choices[0].message.content;
+  const data = await response.json();
+  if (!response.ok || data.error) {
+    const message = data.error?.message ?? response.statusText;
+    throw new Error(`OpenRouter (${response.status}): ${message}`);
+  }
+  const content = data.choices?.[0]?.message?.content;
+  if (typeof content !== "string") {
+    throw new Error("OpenRouter returnerade inget textsvar. Försök igen eller kontrollera modellvalet.");
+  }
+  return content;
 }
 
 const tools: Record<string, (input: any) => Promise<string>> = {
@@ -49,9 +60,20 @@ function extractToolCall(text: string): (() => Promise<string>) | null {
   for (const line of text.split("\n")) {
     const match = line.trim().match(/^tool:\s*(\w+)\((.*)\)$/);
     if (!match) continue;
-    const tool = tools[match[1]!]!;
-    const input = JSON.parse(match[2]!);
-    return async () => `tool_result(${JSON.stringify(await tool(input))})`;
+    return async () => {
+      try {
+        const name = match[1]!;
+        if (!Object.hasOwn(tools, name)) {
+          throw new Error(`Okänt verktyg: ${name}`);
+        }
+        const input = JSON.parse(match[2]!);
+        const result = await tools[name]!(input);
+        return `tool_result(${JSON.stringify(result)})`;
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        return `tool_result(${JSON.stringify(`Error: ${message}`)})`;
+      }
+    };
   }
   return null;
 }
