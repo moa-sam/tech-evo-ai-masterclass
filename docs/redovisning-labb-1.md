@@ -1,0 +1,25 @@
+# Redovisning för labb 1 – Bygg en kodagent
+
+1. **Feltestet i del 2.** Jag bad agenten läsa `docs/does-not-exist.md`. Loggen visar `read`-anropet, `ENOENT` som verktygsresultat och agentens svar om att filen saknas. Terminalen visade sedan `>` igen.
+2. **Projektinstruktioner i del 3.** Agenten läste `Svara på svenska.` från `AGENTS.md` och lade in instruktionen i systemprompten. Jag frågade på engelska hur man avslutar agenten och fick svaret på svenska.
+
+   **Stream replies i del 3.** Jag startade om agenten och bad den ge ett längre svar via OpenRouter. Svaret började visas i terminalen medan modellen fortfarande skrev och fortsatte att komma bit för bit. Sessionsloggen sparar hela svaret som ett meddelande när strömmen är klar. Båda testerna i del 2 gick också igenom med simulerade modellsvar efter ändringen.
+
+3. **Vad jag lärde mig.** Jag lärde mig att agenten skickar tillbaka verktygets felmeddelande till modellen, så att modellen kan förklara vad som gick fel och jag kan fortsätta i samma session.
+
+## Part 1 – Trace one turn
+
+- **README-filen gick att läsa.** I originalagentens terminal såg jag `read`-anropet och svaret att man avslutar med `Ctrl+D`. Efter `Ctrl+D` såg jag hela konversationen i `conversation.json` med rollerna `system` (systemprompt), `user` (min fråga), `assistant` (verktygsanrop), `user` (README-texten i `tool_result(...)`) och `assistant` (slutsvar). Agenten gjorde två modellanrop. Det andra innehöll även verktygsanropet och filinnehållet.
+- **Den saknade filen fick originalagenten att avslutas.** Jag bad uttryckligen agenten att använda `read` på `docs/does-not-exist.md`. Terminalen visade `ENOENT` och processen avslutades före nästa modellanrop. Agentens `>` kom aldrig tillbaka. Konversationen från feltestet låg i minnet och gick förlorad när processen avslutades.
+
+## Utdrag ur sessionsloggen
+
+Feltestets verktygsanrop, återkoppling och svar visas här i förkortat format.
+
+```text
+assistant  tool: read({"path": "docs/does-not-exist.md"})
+user       tool_result("Error: ENOENT: no such file or directory, open 'docs/does-not-exist.md'")
+assistant  Filen `docs/does-not-exist.md` finns inte.
+```
+
+I systemprompten för testet av projektinstruktioner stod `Svara på svenska.`. Svaret på README-frågan var `För att avsluta agenten, tryck Ctrl+D vid >-prompten.`
