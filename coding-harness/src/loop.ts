@@ -1,6 +1,8 @@
 import { exec } from "node:child_process";
+import { appendFileSync, mkdirSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
+import { fileURLToPath } from "node:url";
 
 interface Message {
   role: "system" | "user" | "assistant";
@@ -71,20 +73,37 @@ ${process.cwd().replace(/\\/g, "/")}
 </cwd>
 `;
 
-const conversation: Message[] = [{ role: "system", content: systemPrompt }];
+const sessionDirectory = new URL("../sessions/", import.meta.url);
+mkdirSync(sessionDirectory, { recursive: true });
+const sessionFile = new URL(
+  `session-${new Date().toISOString().replace(/[:.]/g, "-")}-${process.pid}.jsonl`,
+  sessionDirectory,
+);
+const conversation: Message[] = [];
+
+function recordMessage(message: Message): void {
+  appendFileSync(sessionFile, JSON.stringify(message) + "\n", "utf8");
+  conversation.push(message);
+}
+
+recordMessage({ role: "system", content: systemPrompt });
+console.log(`Sessionslogg: ${fileURLToPath(sessionFile)}`);
 
 async function runLoop(prompt: string): Promise<void> {
-  conversation.push({ role: "user", content: prompt });
+  recordMessage({ role: "user", content: prompt });
   while (true) {
     const reply = await sendMessages(conversation);
-    conversation.push({ role: "assistant", content: reply });
-    console.log(reply)
+    recordMessage({ role: "assistant", content: reply });
+    console.log(reply);
 
     const toolCall = extractToolCall(reply);
     if (toolCall === null) break;
 
     const output = await toolCall();
-    conversation.push({ role: "user", content: output });
+    recordMessage({ role: "user", content: output });
+    console.log(output.length > 2000
+      ? output.slice(0, 2000) + "\n[Förkortat i terminalen. Hela resultatet finns i sessionsloggen.]"
+      : output);
   }
 }
 
