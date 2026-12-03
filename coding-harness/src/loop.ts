@@ -3,6 +3,7 @@ import { appendFileSync, mkdirSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+import { stripVTControlCharacters, styleText } from "node:util";
 
 interface Message {
   role: "system" | "user" | "assistant";
@@ -14,7 +15,72 @@ interface StreamChunk {
   choices?: Array<{ delta?: { content?: string }; finish_reason?: string | null }>;
 }
 
-async function sendMessages(conversation: Message[]) {
+const toolCallPrefix = "tool:";
+const toolCallPattern = /^tool:\s*(\w+)\((.*)\)$/;
+const userPrompt = `${styleText("cyan", "Du >")} `;
+
+function showToolResult(output: string): void {
+  const width = Math.max(1, (process.stdout.columns || 100) - 2);
+  const lines = stripVTControlCharacters(output).replace(/\r/g, "").split("\n")
+    .filter(line => line.trim());
+  const preview = lines.slice(0, 2).map(line => Array.from(line.trim().replaceAll("\t", " ")));
+  const shortened = lines.length > 2 || preview.some(line => line.length > width);
+  const label = styleText("yellow", "Resultat >");
+
+  console.log(shortened ? `${label} (hela resultatet i sessionsloggen)` : label);
+  for (const line of preview) {
+    const text = line.length > width ? `${line.slice(0, width - 1).join("")}…` : line.join("");
+    console.log(`  ${text}`);
+  }
+  if (!preview.length) console.log("  (tomt)");
+}
+
+function createReplyDisplay() {
+  let pending = "";
+  let writingAnswer = false;
+  let answerLabelShown = false;
+
+  function writeLinePart(part: string, endOfLine: boolean): void {
+    if (writingAnswer) {
+      process.stdout.write(part + (endOfLine ? "\n" : ""));
+      writingAnswer = !endOfLine;
+      return;
+    }
+
+    pending += part;
+    const candidate = pending.trimStart();
+    // Wait only while this line can still be a tool call. Stream other text immediately.
+    if (!endOfLine && (toolCallPrefix.startsWith(candidate) || candidate.startsWith(toolCallPrefix))) {
+      return;
+    }
+
+    const tool = pending.trim().match(toolCallPattern);
+    if (tool) {
+      console.log(`${styleText("magenta", "Verktyg >")} ${tool[1]}(${tool[2]})`);
+      answerLabelShown = false;
+    } else {
+      const label = !answerLabelShown && candidate ? `${styleText("green", "Agent >")} ` : "";
+      process.stdout.write(label + pending + (endOfLine ? "\n" : ""));
+      answerLabelShown ||= Boolean(label);
+      writingAnswer = !endOfLine;
+    }
+    pending = "";
+  }
+
+  return {
+    write(text: string): void {
+      const lines = text.split("\n");
+      const tail = lines.pop()!;
+      for (const line of lines) writeLinePart(line, true);
+      if (tail) writeLinePart(tail, false);
+    },
+    finish(): void {
+      if (pending || writingAnswer) writeLinePart("", true);
+    },
+  };
+}
+
+async function sendMessages(conversation: Message[], onText: (text: string) => void) {
   if (!process.env["OPENROUTER_API_KEY"]?.trim()) {
     throw new Error("OPENROUTER_API_KEY saknas. Ange API-nyckeln i terminalen innan du startar agenten.");
   }
@@ -68,7 +134,7 @@ async function sendMessages(conversation: Message[]) {
         const text = choice?.delta?.content;
         if (typeof text === "string") {
           reply += text;
-          process.stdout.write(text);
+          onText(text);
         }
       }
     }
@@ -99,7 +165,7 @@ const tools: Record<string, (input: any) => Promise<string>> = {
 
 function extractToolCall(text: string): (() => Promise<string>) | null {
   for (const line of text.split("\n")) {
-    const match = line.trim().match(/^tool:\s*(\w+)\((.*)\)$/);
+    const match = line.trim().match(toolCallPattern);
     if (!match) continue;
     return async () => {
       try {
@@ -108,11 +174,10 @@ function extractToolCall(text: string): (() => Promise<string>) | null {
           throw new Error(`Okänt verktyg: ${name}`);
         }
         const input = JSON.parse(match[2]!);
-        const result = await tools[name]!(input);
-        return `tool_result(${JSON.stringify(result)})`;
+        return await tools[name]!(input);
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
-        return `tool_result(${JSON.stringify(`Error: ${message}`)})`;
+        return `Error: ${message}`;
       }
     };
   }
@@ -170,26 +235,25 @@ console.log(`Sessionslogg: ${fileURLToPath(sessionFile)}`);
 async function runLoop(prompt: string): Promise<void> {
   recordMessage({ role: "user", content: prompt });
   while (true) {
-    const reply = await sendMessages(conversation);
+    const display = createReplyDisplay();
+    const reply = await sendMessages(conversation, display.write);
+    display.finish();
     recordMessage({ role: "assistant", content: reply });
-    if (!reply.endsWith("\n")) process.stdout.write("\n");
 
     const toolCall = extractToolCall(reply);
     if (toolCall === null) break;
 
     const output = await toolCall();
-    recordMessage({ role: "user", content: output });
-    console.log(output.length > 2000
-      ? output.slice(0, 2000) + "\n[Förkortat i terminalen. Hela resultatet finns i sessionsloggen.]"
-      : output);
+    recordMessage({ role: "user", content: `tool_result(${JSON.stringify(output)})` });
+    showToolResult(output);
   }
 }
 
 process.stdin.setEncoding("utf8");
-process.stdout.write("> ");
+process.stdout.write(userPrompt);
 for await (const chunk of process.stdin as AsyncIterable<string>) {
   const prompt = chunk.trim();
   if (prompt) await runLoop(prompt);
-  process.stdout.write("> ");
+  process.stdout.write(userPrompt);
 }
 console.error(JSON.stringify(conversation));
