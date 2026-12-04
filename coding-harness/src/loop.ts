@@ -1,4 +1,4 @@
-import { exec } from "node:child_process";
+import { exec, spawnSync } from "node:child_process";
 import { appendFileSync, mkdirSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
@@ -200,6 +200,20 @@ try {
   }
 }
 
+const today = new Date().toLocaleDateString("sv-SE");
+
+const osNames: Partial<Record<NodeJS.Platform, string>> = {
+  darwin: "macOS",
+  linux: "Linux",
+  win32: "Windows",
+};
+const operatingSystem = osNames[process.platform] ?? process.platform;
+
+const gitCheck = spawnSync("git", ["rev-parse", "--is-inside-work-tree"], {
+  encoding: "utf8",
+});
+const inGitRepo = gitCheck.stdout?.trim() === "true";
+
 const systemPrompt = `You are a coding assistant operating inside a coding agent harness. Help users inspect files, run commands, and modify code.
 <tools>
 - read: Read a file's contents. Arguments: { "path": string }.
@@ -215,6 +229,11 @@ Use compact single-line JSON with double quotes. After you receive a tool_result
 <cwd>
 ${process.cwd().replace(/\\/g, "/")}
 </cwd>
+<environment>
+Date: ${today}
+Operating system: ${operatingSystem}
+Inside a Git repository: ${inGitRepo ? "yes" : "no"}
+</environment>
 ${projectInstructions ? `
 <project_instructions source="AGENTS.md">
 ${projectInstructions}
