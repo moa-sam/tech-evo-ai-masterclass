@@ -40,6 +40,7 @@ globalThis.fetch = async (_url, options) => {
   const encoder = new TextEncoder();
   const stream = new ReadableStream({
     async start(controller) {
+      if (slowReply) await wait(800, undefined, { signal: options.signal });
       const midpoint = Math.ceil(content.length / 2);
       for (const piece of [content.slice(0, midpoint), content.slice(midpoint)]) {
         const chunk = { choices: [{ delta: { content: piece } }] };

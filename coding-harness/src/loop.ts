@@ -23,6 +23,31 @@ const model = "deepseek/deepseek-v4-flash";
 const userPrompt = `${styleText("cyan", "Du >")} `;
 const goodbye = "Hejdå Moa!";
 
+function showWaiting(): () => void {
+  const output = process.stdout;
+  if (!output.isTTY || process.env.TERM === "dumb" || process.env.NO_ANIMATION === "1") {
+    return () => {};
+  }
+
+  const stars = ["✦ · ✧ · ✧", "✧ · ✦ · ✧", "✧ · ✧ · ✦"];
+  const narrowStars = ["✦", "✧", "⋆"];
+  let ticks = 0;
+  const timer = setInterval(() => {
+    const frame = ticks++ % stars.length;
+    const width = output.columns || 80;
+    const text = width >= 30 ? `${stars[frame]}  Väntar på svar…` : narrowStars[frame];
+    output.write(`\r${text}`);
+  }, 150);
+
+  return () => {
+    clearInterval(timer);
+    if (ticks === 0) return;
+    ticks = 0;
+    output.clearLine(0);
+    output.cursorTo(0);
+  };
+}
+
 function showToolResult(output: string): void {
   const width = Math.max(1, (process.stdout.columns || 100) - 2);
   const lines = stripVTControlCharacters(output).replace(/\r/g, "").split("\n")
@@ -257,7 +282,11 @@ async function runLoop(prompt: string, signal: AbortSignal): Promise<void> {
   while (true) {
     signal.throwIfAborted();
     const display = createReplyDisplay();
-    const reply = await sendMessages(conversation, display.write, signal).catch(error => {
+    const stopWaiting = showWaiting();
+    const reply = await sendMessages(conversation, text => {
+      if (text) stopWaiting();
+      display.write(text);
+    }, signal).finally(stopWaiting).catch(error => {
       display.finish(false);
       throw error;
     });
