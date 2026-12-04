@@ -4,6 +4,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { stripVTControlCharacters, styleText } from "node:util";
+import { postOpenRouter } from "./openrouter.ts";
 import { fetchContent, searchWeb } from "./web-tools.ts";
 
 interface Message {
@@ -88,28 +89,12 @@ async function sendMessages(
   onText: (text: string) => void,
   signal: AbortSignal,
 ) {
-  if (!process.env["OPENROUTER_API_KEY"]?.trim()) {
-    throw new Error("OPENROUTER_API_KEY saknas. Ange API-nyckeln i terminalen innan du startar agenten.");
-  }
-  const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
-    method: "POST",
-    signal,
-    headers: {
-      "Authorization": `Bearer ${process.env["OPENROUTER_API_KEY"]!}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      model,
-      max_tokens: 4000,
-      messages: conversation,
-      stream: true,
-    }),
-  });
-  if (!response.ok || !response.headers.get("content-type")?.includes("text/event-stream")) {
-    const data = await response.json().catch(() => undefined);
-    const message = data?.error?.message || response.statusText || "Förväntade ett strömmande svar.";
-    throw new Error(`OpenRouter (${response.status}): ${message}`);
-  }
+  const response = await postOpenRouter("chat/completions", {
+    model,
+    max_tokens: 4000,
+    messages: conversation,
+    stream: true,
+  }, signal);
   if (!response.body) {
     throw new Error("OpenRouter returnerade en tom svarsström.");
   }
@@ -224,7 +209,7 @@ const systemPrompt = `You are a coding assistant operating inside a coding agent
 - read: Read a file's contents. Arguments: { "path": string }.
 - write: Create or overwrite a file. Arguments: { "path": string, "content": string }.
 - edit: Replace exact text in a file. oldText must appear exactly once. Arguments: { "path": string, "oldText": string, "newText": string }.
-- bash: Run a shell command. Arguments: { "command": string, "timeout"?: number (ms) }.
+- bash: Run a shell command. Arguments: { "command": string }.
 - web_search: Search the public web for titles, URLs, and excerpts. Arguments: { "query": string }.
 - fetch_content: Read a public web page as plain text with its source URL. Arguments: { "url": string }.
 

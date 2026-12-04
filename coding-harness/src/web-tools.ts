@@ -1,3 +1,5 @@
+import { postOpenRouter } from "./openrouter.ts";
+
 interface SearchResult {
   url: string;
   title?: string;
@@ -25,25 +27,17 @@ async function runWebTool(
   model: string,
   signal: AbortSignal,
 ) {
-  const response = await fetch("https://openrouter.ai/api/v1/responses", {
-    method: "POST",
-    signal: AbortSignal.any([signal, AbortSignal.timeout(30_000)]),
-    headers: {
-      Authorization: `Bearer ${process.env.OPENROUTER_API_KEY}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      model,
-      input,
-      tools: [{ type, parameters }],
-      tool_choice: "required",
-      max_tool_calls: 1,
-      max_output_tokens: 1800,
-      ...(type === searchTool ? { include: ["web_search_call.action.sources"] } : {}),
-    }),
-  });
+  const response = await postOpenRouter("responses", {
+    model,
+    input,
+    tools: [{ type, parameters }],
+    tool_choice: "required",
+    max_tool_calls: 1,
+    max_output_tokens: 1800,
+    ...(type === searchTool ? { include: ["web_search_call.action.sources"] } : {}),
+  }, AbortSignal.any([signal, AbortSignal.timeout(30_000)]));
   const data = await response.json().catch(() => undefined);
-  if (!response.ok || data?.error) {
+  if (data?.error) {
     throw new Error(`OpenRouter (${response.status}): ${data?.error?.message || response.statusText || "webbförfrågan misslyckades."}`);
   }
 
