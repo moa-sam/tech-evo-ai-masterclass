@@ -20,6 +20,7 @@ const toolCallPrefix = "tool:";
 const toolCallPattern = /^tool:\s*(\w+)\((.*)\)$/;
 const model = "deepseek/deepseek-v4-flash";
 const userPrompt = `${styleText("cyan", "Du >")} `;
+const goodbye = "Hejdå Moa!";
 
 function showToolResult(output: string): void {
   const width = Math.max(1, (process.stdout.columns || 100) - 2);
@@ -289,17 +290,28 @@ async function runLoop(prompt: string, signal: AbortSignal): Promise<void> {
   }
 }
 
+let activeTurn: AbortController | undefined;
+
+process.on("SIGINT", () => {
+  if (activeTurn) {
+    activeTurn.abort();
+    return;
+  }
+  if (process.exitCode === 130) return;
+  process.exitCode = 130;
+  process.stdout.write(`\n${goodbye}\n`, () => process.exit());
+});
+
 async function runTurn(prompt: string): Promise<void> {
   const controller = new AbortController();
-  const interrupt = () => controller.abort();
-  process.on("SIGINT", interrupt);
+  activeTurn = controller;
   try {
     await runLoop(prompt, controller.signal);
   } catch (error) {
     if (!controller.signal.aborted) throw error;
     console.log("Svaret avbröts.");
   } finally {
-    process.off("SIGINT", interrupt);
+    activeTurn = undefined;
   }
 }
 
@@ -310,4 +322,4 @@ for await (const chunk of process.stdin as AsyncIterable<string>) {
   if (prompt) await runTurn(prompt);
   process.stdout.write(userPrompt);
 }
-console.error(JSON.stringify(conversation));
+if (process.exitCode !== 130) console.log(goodbye);
