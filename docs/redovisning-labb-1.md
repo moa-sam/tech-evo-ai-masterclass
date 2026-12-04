@@ -9,6 +9,8 @@
 
    **Ctrl+C-test i del 3.** I övningsläget kördes `Testa avbrytning`. När svaret började strömma avbröts det med `Ctrl+C`. Texten som redan visats låg kvar och `Du >` kom tillbaka. En ny fråga om README-filen besvarades i samma session och sparades i samma JSONL-fil.
 
+   **Miljöinformation i del 3.** Agenten lägger in dagens datum, operativsystemet och om arbetsmappen ligger i ett Git-repo i systemprompten. Jag frågade efter dagens datum och operativsystemet i terminalen. Agenten svarade med rätt datum och macOS utan att anropa ett verktyg. Sessionsloggens systemprompt innehöll `Date: 2026-12-04`, `Operating system: macOS` och `Inside a Git repository: yes`.
+
 3. **Vad jag lärde mig.** Jag lärde mig att agenten skickar tillbaka verktygets felmeddelande till modellen, så att modellen kan förklara vad som gick fel och jag kan fortsätta i samma session.
 
 ## Part 1 – Trace one turn
